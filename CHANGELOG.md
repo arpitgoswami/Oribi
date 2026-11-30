@@ -4,7 +4,13 @@ All notable changes to Oribi are recorded here.
 
 ## Unreleased
 
+### Performance
+
+- Evaluate fixed temporal cadence with vectorized, overflow-checked differences and exact native-unit integer arithmetic, preserving gap evidence and local daily calendar handling. (#263)
+
 ### Fixed
+
+- Prefer an independently unique native timestamp over redundant timestamp composites when estimating grain, while retaining the composite candidates for diagnostics. (#260)
 
 - Withhold additive totals and refund caveats for explicit latitude and longitude columns, and qualify coordinate averages as rough component-wise centroids. (#259)
 
