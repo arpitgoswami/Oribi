@@ -16,6 +16,8 @@ def aggregation_conditions(recommendations: Iterable[Recommendation], role: str)
                 conditions.append("check snapshot intervals and time weighting before averaging")
             elif any(e.code == "name_power_factor_hint" for e in rec.evidence):
                 conditions.append("descriptive interval mean. Use an appropriate power basis for a combined power factor")
+            elif any(e.code == "name_coordinate_hint" for e in rec.evidence):
+                conditions.append("component-wise mean is a rough centroid; unreliable across the antimeridian")
             elif rec.disposition == "caution":
                 conditions.append("check weighting and denominators before averaging")
             else:

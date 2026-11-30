@@ -9,6 +9,10 @@ _NON_ADDITIVE_TOKENS = {
     "proportion", "proportions", "rate", "rates", "ratio", "ratios", "roi", "share", "shares",
 }
 _NON_ADDITIVE_TOKEN_PAIRS = {("unit", "price"), ("unit", "cost")}
+# Signed geographic axes: negative values are expected (southern/western
+# hemispheres), and sums or component-wise means of positions carry no
+# spatial meaning.
+_COORDINATE_AXIS_TOKENS = {"latitude", "longitude", "lat", "lon", "lng"}
 
 
 def reason_column(name: str, logical_type: str, semantic: SemanticContext, stats: StatisticsContext, row_count: int) -> tuple[tuple[Recommendation, ...], tuple[Warning, ...]]:
@@ -36,6 +40,7 @@ def reason_column(name: str, logical_type: str, semantic: SemanticContext, stats
         words = column_name_words(name)
         pairs = tuple(zip(words, words[1:], strict=False))
         power_factor_hint = ("power", "factor") in pairs
+        coordinate_axis_hint = bool(words) and words[-1] in _COORDINATE_AXIS_TOKENS
         if (
             power_factor_hint
             or "%" in name
@@ -55,6 +60,10 @@ def reason_column(name: str, logical_type: str, semantic: SemanticContext, stats
                 )
             recommendations.append(Recommendation("SUM", "not_applicable", "Summing rates, ratios, or pre-aggregated measures across observations generally does not produce a meaningful total.", evidence))
             recommendations.append(Recommendation("MEAN", "caution", mean_rationale, evidence))
+        elif coordinate_axis_hint:
+            evidence = (*semantic.evidence, Evidence("name_coordinate_hint", "The name refers to a geographic coordinate axis"))
+            recommendations.append(Recommendation("SUM", "not_applicable", "Coordinate axes are positions rather than additive quantities, so a summed latitude or longitude has no spatial meaning.", evidence))
+            recommendations.append(Recommendation("MEAN", "caution", "A component-wise mean is only a rough centroid for compact areas and is unreliable across the antimeridian; compute centroids with proper geospatial methods when one is needed.", evidence))
         elif words and words[-1] in {"balance", "balances"}:
             evidence = (*semantic.evidence, Evidence("name_balance_snapshot_hint", "The name suggests a balance snapshot rather than an additive flow"))
             recommendations.append(Recommendation("SUM", "caution", "Balance snapshots should not be summed across time. Summing across entities can be valid at a common as-of time after checking the entity grain.", evidence))
@@ -76,7 +85,7 @@ def reason_column(name: str, logical_type: str, semantic: SemanticContext, stats
                 f"The mean may be sensitive to a small number of {tail}.",
                 "Consider reporting the median alongside the mean.",
             ))
-        if stats.negative_count:
+        if stats.negative_count and not coordinate_axis_hint:
             warnings.append(Warning("negative_measure_values", "low", f"Negative values in {name}", f"{stats.negative_count} negative values were observed in likely measure {name}.", (Evidence("negative_count", f"{stats.negative_count} values are below zero", {"negative_count": stats.negative_count}),), "Negative values may represent refunds, reversals, or data issues.", "Check domain meaning before filtering negative values."))
     elif semantic.role == "dimension" and not high_cardinality_text:
         recommendations.append(Recommendation(

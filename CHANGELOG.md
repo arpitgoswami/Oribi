@@ -6,6 +6,8 @@ All notable changes to Oribi are recorded here.
 
 ### Fixed
 
+- Withhold additive totals and refund caveats for explicit latitude and longitude columns, and qualify coordinate averages as rough component-wise centroids. (#259)
+
 - Withhold additive totals for power-factor columns and qualify simple averages as descriptive interval means. (#258)
 
 - Name freight, shipping, and postage averages per order after the component (for example `freight_value_per_order`) instead of the generic `average_order_value`; explicit order revenue still qualifies. (#257)

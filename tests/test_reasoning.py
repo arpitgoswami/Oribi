@@ -373,6 +373,64 @@ def test_balance_changes_and_nonmatching_names_stay_additive(name):
     assert any(m.kind == "measure_total" and m.columns == (name,) for m in context.metrics)
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["latitude", "longitude", "lat", "lon", "lng", "venue_latitude", "originLongitude", "LATITUDE"],
+)
+def test_coordinate_columns_are_non_additive_and_signed(name):
+    context = inspect(pd.DataFrame({
+        name: [-57.2585, -3.6423, 12.2725, 27.727, -179.2607, 143.3492],
+        "amount": [10.25, 20.25, 30.25, 40.25, 50.25, 60.25],
+    }))
+    column = context.get_column(name)
+    assert column.semantic.role == "measure"
+    ops = {rec.operation: rec for rec in column.recommendations}
+    assert ops["SUM"].disposition == "not_applicable"
+    assert "no spatial meaning" in ops["SUM"].rationale
+    assert ops["MEAN"].disposition == "caution"
+    assert any(e.code == "name_coordinate_hint" for e in ops["MEAN"].evidence)
+    assert "antimeridian" in ops["MEAN"].rationale
+    # Negative coordinates are expected positions, not refunds or adjustments.
+    assert all(w.code != "negative_measure_values" for w in column.warnings)
+    # Coordinate columns feed no metric; the additive control keeps its total.
+    assert all(name not in metric.columns for metric in context.metrics)
+    assert any(metric.kind == "measure_total" and metric.columns == ("amount",) for metric in context.metrics)
+    for rendered in (context.to_markdown(), context.to_context()):
+        assert "Inappropriate aggregations: SUM" in rendered
+        assert "unreliable across the antimeridian" in rendered
+
+
+def test_coordinate_guidance_agrees_across_exports():
+    frame = pd.DataFrame({
+        "latitude": [-57.2585, -3.6423, 12.2725, 27.727],
+        "longitude": [-25.4688, -102.9478, 143.3492, 85.799],
+        "magnitude": [4.5, 5.2, 6.1, 3.9],
+    })
+    context = inspect(frame)
+    for name in ("latitude", "longitude"):
+        column = context.get_column(name)
+        ops = {rec.operation: rec.disposition for rec in column.recommendations}
+        assert ops["SUM"] == "not_applicable"
+        assert ops["MEAN"] == "caution"
+        assert all(w.code != "negative_measure_values" for w in column.warnings)
+    exported = {column["name"]: column for column in context.to_dict()["columns"]}
+    for name in ("latitude", "longitude"):
+        dispositions = {rec["operation"]: rec["disposition"] for rec in exported[name]["recommendations"]}
+        assert dispositions["SUM"] == "not_applicable"
+        assert dispositions["MEAN"] == "caution"
+    assert any(metric.kind == "measure_total" and metric.columns == ("magnitude",) for metric in context.metrics)
+    for rendered in (context.to_markdown(), context.to_context()):
+        assert "Inappropriate aggregations: SUM" in rendered
+
+
+@pytest.mark.parametrize("name", ["platelet_count", "late_fee", "translate_x"])
+def test_coordinate_substrings_do_not_trigger_coordinate_guidance(name):
+    column = inspect(pd.DataFrame({name: [1.5, 2.5, 3.5, 4.5]})).columns[0]
+    by_operation = {r.operation: r.disposition for r in column.recommendations}
+    assert by_operation["SUM"] == "recommended"
+    assert by_operation["MEAN"] == "recommended"
+
+
 def test_pipeline_renders_composite_grain_and_measure_conditions():
     rows = 36
     frame = pd.DataFrame({

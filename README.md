@@ -59,6 +59,8 @@ A role, key, relationship, or grain estimate is an **inference**, not a guarante
 
 Measure names ending in `balance` or `balances`, including `accountBalance`, receive snapshot-specific aggregation cautions rather than an unconditional total. Balances can be summed across entities at a common as-of time, but successive snapshots should not be summed across time. This is a name-based hint; confirm the meaning and entity grain. Additive transaction amounts such as `deposit_amount` and `balance_change` retain ordinary SUM guidance.
 
+Columns named as geographic coordinates (`latitude`, `longitude`, `lat`, `lon`, `lng`, or a compound name ending in one of these) receive no additive total and no negative-value caution, because signed coordinates are expected positions rather than refunds or adjustments. Averages are qualified as rough component-wise centroids that are unreliable across the antimeridian. This is also a name-based hint; confirm the meaning and entity grain. Ordinary additive measures keep their totals and negative-value cautions.
+
 ## Choose an output format
 
 A `DatasetContext` can be rendered for different uses:
